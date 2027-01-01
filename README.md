@@ -176,6 +176,12 @@ networks:
 1. `hostname`, `mac_address`, and `ipv4_address` are optional, but can be used to control how it is configured on the network. If not defined, random values will be used.
 1. This config requires [docker-compose version](https://docs.docker.com/compose/compose-file/) `1.27.0+` which implements the [compose specification](https://github.com/compose-spec/compose-spec/blob/master/spec.md).
 
+#### macOS fails to connect ("Socket is not connected", "Broken pipe" or "Operation timed out")
+
+Samba looks up the container's own hostname when it handles a connection. If that hostname doesn't resolve quickly, Samba's reply can be delayed (for example, ~10 seconds when the DNS lookup times out), and macOS gives up before it arrives. Other clients, such as `smbclient`, may still connect because they wait longer. This usually happens when you use `--net=host` with a custom `hostname`: in that case Docker does not add the hostname to the container's `/etc/hosts`.
+
+At startup, the entrypoint checks whether the hostname resolves. If it doesn't, the entrypoint adds `127.0.0.1 <hostname>` to `/etc/hosts` and logs a `WARN` message. If `/etc/hosts` can't be written, add the entry yourself with `--add-host <hostname>:127.0.0.1` (or `extra_hosts` in docker-compose), or make sure your DNS resolves the hostname.
+
 #### Volume & File system Permissions
 
 If you're using an external volume like in the example above, you will need to set the filesystem permissions on disk.  By default, the `timemachine` user is `1000:1000`.
