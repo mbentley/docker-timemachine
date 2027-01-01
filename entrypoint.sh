@@ -202,6 +202,24 @@ set_permissions() {
   fi
 }
 
+check_hostname_resolution() {
+  # samba looks up its own hostname when handling connections; if that lookup is slow or fails (common with host
+  #   networking and a custom container hostname, where docker does not add the hostname to /etc/hosts), responses
+  #   can be delayed long enough (e.g. ~10s for a DNS timeout) that macOS gives up on the connection
+  CONTAINER_HOSTNAME="$(hostname)"
+
+  if timeout 3 getent hosts "${CONTAINER_HOSTNAME}" > /dev/null 2>&1
+  then
+    echo "INFO: Hostname '${CONTAINER_HOSTNAME}' resolves; no changes to /etc/hosts needed"
+  else
+    echo "WARN: Hostname '${CONTAINER_HOSTNAME}' does not resolve (or resolution is slow); adding '127.0.0.1 ${CONTAINER_HOSTNAME}' to /etc/hosts..."
+    if ! echo "127.0.0.1 ${CONTAINER_HOSTNAME}" >> /etc/hosts
+    then
+      echo "WARN: Unable to write to /etc/hosts; macOS clients may fail to connect. Make sure '${CONTAINER_HOSTNAME}' resolves (e.g. with 'extra_hosts' or '--add-host ${CONTAINER_HOSTNAME}:127.0.0.1')"
+    fi
+  fi
+}
+
 write_avahi_adisk_service() {
   # $1 = DK_NUMBER, $2 = SHARE_NAME
   echo "INFO: Avahi - adding the 'dk${1}', '${2}' share txt-record to /etc/avahi/services/smbd.service..."
@@ -213,6 +231,9 @@ write_avahi_adisk_service() {
 
 # check to see if the password should be set from a file (secret) or env var
 password_var_or_file
+
+# make sure the container's hostname resolves quickly
+check_hostname_resolution
 
 # check to see if if we are using the alpine or debian base images (debian version uses AFP; alpine uses SMB)
 #   this is needed because of differences in syntax for adding groups and users
